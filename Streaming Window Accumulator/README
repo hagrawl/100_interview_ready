@@ -1,0 +1,93 @@
+Difficulty: Intermediate
+Language: SystemVerilog
+Target first simulation: 35 minutes
+Focus: Arithmetic, counter boundaries, streaming data and simultaneous events.
+
+Unlike D02 and D03, this problem focuses more on datapath computation than packet decoding.
+1. Problem statement
+Design a hardware module that receives a continuous stream of unsigned 8-bit numbers.
+
+For every group of WINDOW_SIZE valid input samples, calculate and output:
+- Sum of all samples.
+- Maximum sample value.
+- Number of samples strictly greater than a configurable threshold.
+Once a window completes, the module must automatically start processing the next window.
+2. Module interface
+module window_accumulator #(
+    parameter int WINDOW_SIZE = 4,
+    parameter int DATA_W = 8,
+    parameter int SUM_W = DATA_W + $clog2(WINDOW_SIZE),
+    parameter int COUNT_W = $clog2(WINDOW_SIZE + 1)
+)(
+    input  logic                 clk,
+    input  logic                 rst_n,
+
+    input  logic [DATA_W-1:0]    data_in,
+    input  logic                 data_valid,
+    input  logic [DATA_W-1:0]    threshold,
+
+    output logic [SUM_W-1:0]     sum_out,
+    output logic [DATA_W-1:0]    max_out,
+    output logic [COUNT_W-1:0]   above_count,
+    output logic                 result_valid
+);
+
+
+3. Functional requirements
+1. Accept samples only when data_valid = 1.
+2. Each window contains exactly WINDOW_SIZE valid samples.
+3. Compare each sample against the threshold present when that sample is received.
+4. Generate all three registered results immediately after the rising edge receiving the final sample.
+5. Assert result_valid for each completed window.
+6. Retain all three output values until the next window completes.
+7. Support arbitrary gaps and back-to-back windows.
+8. Active-low asynchronous reset clears all outputs and discards any incomplete window.
+9. Support any positive integer WINDOW_SIZE, including 1 and non-power-of-two values.
+10. All input data and arithmetic are unsigned.
+4. Example 1 — Normal operation
+Assume:
+WINDOW_SIZE = 4
+threshold   = 10
+
+
+Input samplesSum45
+
+Maximum20
+
+Above threshold2
+
+
+
+Cycle	data_in	data_valid	sum_out	max_out	above_count	result_valid
+C1	5	1	0	0	0	0
+C2	12	1	0	0	0	0
+C3	8	1	0	0	0	0
+C4	20	1	45	20	2	1
+C5	7	1	45	20	2	0
+All output values are shown after the corresponding rising clock edge.
+5. Example 2 — Gaps and back-to-back windows
+Assume the same configuration and an initial reset.
+Cycle	data_in	data_valid	sum_out	max_out	above_count	result_valid
+C1	10	1	0	0	0	0
+C2	255	0	0	0	0	0
+C3	15	1	0	0	0	0
+C4	5	1	0	0	0	0
+C5	100	0	0	0	0	0
+C6	20	1	50	20	2	1
+C7	1	1	50	20	2	0
+C8	2	1	50	20	2	0
+C9	3	1	50	20	2	0
+C10	4	1	10	4	0	1
+C11	0	0	10	4	0	0
+Note that a sample equal to the threshold does not contribute to above_count.
+6. Assessment targets
+Metric	Target
+First implementation	Within 35 minutes
+Fundamental functional bugs	Maximum 2
+Repeated D02/D03 mistakes	Zero
+Architecture	Independently designed
+Debugging	Primarily independent
+Final simulation	100% passing
+I have deliberately selected a parameterized arithmetic-based problem to assess competencies that D02 and D03 did not fully exercise.
+
+Start your implementation independently. I will provide the self-checking testbench (tb_window_accumulator) whenever you request it, without revealing the RTL solution.
