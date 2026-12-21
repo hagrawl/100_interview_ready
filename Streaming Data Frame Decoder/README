@@ -1,0 +1,223 @@
+Difficulty: Intermediate
+Language: SystemVerilog
+First implementation time: 25 minutes
+Final simulation result: All tests passed
+Overall assessment: 7/10 (guided debugging)
+1. Problem statement
+Design a streaming sensor frame decoder that receives a continuous stream of 8-bit data. Each frame consists of four valid bytes.
+Byte	Description
+Byte 0	Sensor ID
+Byte 1	Sensor data MSB
+Byte 2	Sensor data LSB
+Byte 3	Received checksum
+The expected checksum is calculated as:
+checksum = sensor_id ^ msb ^ lsb;
+
+
+The decoder must validate every frame but update the output measurement only for the target sensor ID when the checksum is correct.
+2. Module interface
+module sensor_decoder #(
+    parameter logic [7:0] TARGET_ID = 8'h05
+)(
+    input  logic        clk,
+    input  logic        rst_n,
+    input  logic [7:0]  data_in,
+    input  logic        data_valid,
+
+    output logic [15:0] sensor_data,
+    output logic        sensor_valid,
+    output logic        checksum_error
+);
+
+
+3. Functional requirements
+- Accept input bytes only when data_valid = 1.
+- Every four valid bytes constitute one frame.
+- Support arbitrary gaps between valid input bytes.
+- Support back-to-back frames without additional idle cycles.
+- Validate the checksum regardless of the sensor ID.
+- Update sensor_data only when the checksum is correct and the sensor ID matches TARGET_ID.
+- Retain the previous sensor_data otherwise.
+- Assert sensor_valid and checksum_error only during the relevant frame completion cycle.
+- Generate registered outputs immediately after the rising edge receiving the fourth valid byte, without additional cycle latency.
+- Active-low asynchronous reset clears outputs and discards any partially received frame.
+4. Output behaviour
+Sensor ID match	Checksum correct	sensor_valid	checksum_error	sensor_data
+Yes	Yes	1	0	Update
+Yes	No	0	1	Retain
+No	Yes	0	0	Retain
+No	No	0	1	Retain
+Frame incomplete	—	0	0	Retain
+5. Architecture
+Internal registers:
+logic [7:0] sensor_id_reg;
+logic [7:0] msb_reg;
+logic [7:0] lsb_reg;
+logic [1:0] cntr;
+
+
+The two-bit counter also acts as the control state.
+Counter	Expected input	Operation
+00	Sensor ID	Capture ID
+01	MSB	Capture MSB
+10	LSB	Capture LSB
+11	Checksum	Validate and generate outputs
+A separate packet_active register is unnecessary because the counter already represents the frame reception state.
+6. Final optimized RTL
+module sensor_decoder #(
+    parameter logic [7:0] TARGET_ID = 8'h05
+)(
+    input  logic        clk,
+    input  logic        rst_n,
+    input  logic [7:0]  data_in,
+    input  logic        data_valid,
+
+    output logic [15:0] sensor_data,
+    output logic        sensor_valid,
+    output logic        checksum_error
+);
+
+logic [7:0] sensor_id_reg;
+logic [7:0] msb_reg;
+logic [7:0] lsb_reg;
+logic [1:0] cntr;
+
+always_ff @(posedge clk or negedge rst_n)
+begin
+    if (!rst_n)
+    begin
+        sensor_id_reg  <= 8'b0;
+        msb_reg        <= 8'b0;
+        lsb_reg        <= 8'b0;
+        cntr           <= 2'b0;
+        checksum_error <= 1'b0;
+        sensor_valid   <= 1'b0;
+        sensor_data    <= 16'b0;
+    end
+    else
+    begin
+        checksum_error <= 1'b0;
+        sensor_valid   <= 1'b0;
+
+        if (data_valid)
+        begin
+            case (cntr)
+
+                2'b00:
+                begin
+                    sensor_id_reg <= data_in;
+                    cntr <= 2'b01;
+                end
+
+                2'b01:
+                begin
+                    msb_reg <= data_in;
+                    cntr <= 2'b10;
+                end
+
+                2'b10:
+                begin
+                    lsb_reg <= data_in;
+                    cntr <= 2'b11;
+                end
+
+                2'b11:
+                begin
+                    cntr <= 2'b00;
+
+                    if (data_in == (sensor_id_reg ^
+                                    msb_reg ^
+                                    lsb_reg))
+                    begin
+                        if (TARGET_ID == sensor_id_reg)
+                        begin
+                            sensor_valid <= 1'b1;
+                            sensor_data <= {msb_reg,
+                                            lsb_reg};
+                        end
+                    end
+                    else
+                    begin
+                        checksum_error <= 1'b1;
+                    end
+                end
+
+            endcase
+        end
+    end
+end
+
+endmodule
+
+
+This is a cleaned-up version of the implementation that passed your simulation. I replaced the if-else chain with a case statement and removed unused registers and redundant assignments. This optimized version has been manually reviewed but not separately simulated.
+7. Errors encountered and lessons learned
+E01 — State retention during invalid cycles
+Incorrect:
+else
+begin
+    cntr <= 0;
+    msb_reg <= 0;
+    lsb_reg <= 0;
+end
+
+
+This destroys partially received frame information when data_valid = 0.
+
+Learning: Invalid input does not necessarily mean an invalid transaction. Preserve ongoing transaction state.
+E02 — Incorrect checksum_error pulse duration
+The error signal remained asserted until another checksum was received.
+
+Correction:
+checksum_error <= 1'b0;
+
+
+Provide a default assignment every non-reset cycle and override it when an error occurs.
+E03 — Incorrect sensor_valid pulse duration
+The valid signal remained asserted after a successful frame.
+
+Correction:
+sensor_valid <= 1'b0;
+
+
+Override the default only when a successful target frame completes.
+E04 — Incorrect data retention
+Incorrect:
+else
+begin
+    checksum_error <= 1'b1;
+    sensor_data <= 16'b0;
+end
+
+
+An incorrect checksum must not overwrite the previous successful measurement.
+
+Learning: In an always_ff block, a register automatically retains its value when no assignment is made.
+E05 — Operator precedence (major error)
+Incorrect:
+if (data_in == sensor_id_reg ^ msb_reg ^ lsb_reg)
+
+
+SystemVerilog evaluates this as:
+if ((data_in == sensor_id_reg) ^ msb_reg ^ lsb_reg)
+
+
+This happens because equality has higher precedence than bitwise XOR.
+
+Correct:
+if (data_in == (sensor_id_reg ^ msb_reg ^ lsb_reg))
+
+
+This was the major cause of the remaining 522 simulation failures.
+
+Permanent coding practice: Explicitly use parentheses when combining comparison, arithmetic, logical and bitwise operators.
+8. Important RTL design patterns
+Design concept	Recommended approach
+Pulse-generating outputs	Default to zero every cycle
+Persistent data outputs	Update only on relevant events
+Transaction state	Preserve during invalid input cycles
+Fixed-length frame decoding	Counter can act as an FSM
+Complex expressions	Explicit parentheses
+Register retention	No explicit self-assignment required
+Same-cycle registered result	Use existing register values and current input
+Non-blocking assignments	Do not assume newly assigned values are immediately available
