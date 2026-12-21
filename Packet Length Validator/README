@@ -1,0 +1,87 @@
+D02 — Packet Length Validator
+Difficulty: Intermediate
+Language: SystemVerilog
+Target coding time: 25–30 minutes
+1. Problem statement
+Design a packet length validator that receives a stream of 8-bit data over a synchronous interface.
+
+Each packet consists of a header followed by zero or more payload bytes.
+- The header contains the expected number of payload bytes.
+- The sop signal indicates the start of a packet.
+- The eop signal indicates the end of a packet.
+- The data_valid signal indicates whether the current input byte is valid.
+The module must determine whether the actual number of received payload bytes matches the expected length specified in the header.
+2. Module interface
+module packet_validator(
+    input  logic       clk,
+    input  logic       rst_n,
+
+    input  logic [7:0] data_in,
+    input  logic       data_valid,
+    input  logic       sop,
+    input  logic       eop,
+
+    output logic       packet_done,
+    output logic       packet_error
+);
+
+
+3. Signal description
+Signal	Width	Description
+clk	1	System clock
+rst_n	1	Active-low asynchronous reset
+data_in	8	Incoming header or payload byte
+data_valid	1	Indicates valid input data
+sop	1	Start of packet
+eop	1	End of packet
+packet_done	1	Indicates packet completion
+packet_error	1	Indicates packet length mismatch
+4. Functional requirements
+1. On a valid SOP, interpret data_in as the expected payload length (0–255 bytes).
+2. The header itself must not be counted as a payload byte.
+3. Count only valid payload bytes.
+4. The byte associated with EOP must be included in the payload count, except for header-only packets.
+5. On completion of a packet, assert packet_done.
+6. If the actual payload length differs from the expected length, assert packet_error alongside packet_done.
+7. Both outputs must be registered and deasserted on cycles without packet completion.
+8. Support gaps in data_valid during packet reception.
+9. Support back-to-back packets without requiring an idle cycle.
+10. Support simultaneous SOP and EOP, representing a header-only packet.
+11. Ignore SOP and EOP when data_valid = 0.
+12. Ignore payload bytes and EOP received outside an active packet.
+13. Reset must abandon any ongoing packet and clear both outputs.
+14. Detect oversized packets regardless of the actual payload length.
+Assume packets do not overlap and there is no backpressure.
+5. Example — Correct packet
+Expected payload length = 3.
+Cycle	data_in	valid	sop	eop	done	error
+C1	3 (Header)	1	1	0	0	0
+C2	Payload 1	1	0	0	0	0
+C3	Payload 2	1	0	0	0	0
+C4	Payload 3	1	0	1	1	0
+C5	—	0	0	0	0	0
+Outputs are shown after the corresponding rising clock edge.
+6. Example — Incorrect packet
+Expected payload length = 3, actual payload length = 2.
+Cycle	data_in	valid	sop	eop	done	error
+C1	3 (Header)	1	1	0	0	0
+C2	Payload 1	1	0	0	0	0
+C3	Payload 2	1	0	1	1	1
+C4	—	0	0	0	0	0
+7. Expected corner cases
+Test	Scenario
+T01	Reset behaviour
+T02	Correct packet length
+T03	Short packet
+T04	Oversized packet
+T05	Gaps in data_valid
+T06	Back-to-back packets
+T07	Header-only packets
+T08	Single-byte payload
+T09	Maximum expected length (255 bytes)
+T10	Counter overflow/underflow scenarios
+T11	Unexpected payload and stray EOP
+T12	Reset during packet reception
+Design objective: Implement synthesizable, resource-efficient RTL that satisfies all functional requirements and corner cases.
+
+This is the complete consolidated problem statement, without solution code or architectural hints, so you can use it for independent revision later.
