@@ -1,0 +1,69 @@
+Streaming FIFO with Backpressure
+Difficulty: Intermediate–Advanced
+Language: SystemVerilog
+Target first simulation: 30 minutes
+1. Problem statement
+Design a synchronous FIFO supporting ready-valid handshaking at both input and output interfaces.
+
+The FIFO must support simultaneous reads and writes, downstream backpressure, and continuous streaming without unnecessary bubbles.
+2. Module interface
+module streaming_fifo #(
+    parameter int DATA_W = 8,
+    parameter int DEPTH = 4,
+    parameter int COUNT_W = $clog2(DEPTH + 1)
+)(
+    input  logic                 clk,
+    input  logic                 rst_n,
+
+    // Input interface
+    input  logic [DATA_W-1:0]    in_data,
+    input  logic                 in_valid,
+    output logic                 in_ready,
+
+    // Output interface
+    output logic [DATA_W-1:0]    out_data,
+    output logic                 out_valid,
+    input  logic                 out_ready,
+
+    // Status
+    output logic [COUNT_W-1:0]   occupancy
+);
+
+
+3. Functional requirements
+- Accept input when in_valid && in_ready.
+- Remove an output element when out_valid && out_ready.
+- Preserve FIFO ordering.
+- Support simultaneous input and output transfers.
+- When full, accept a new input if an existing element is being removed in the same cycle.
+- When empty, do not allow direct input-to-output bypass.
+- When out_valid = 1 and out_ready = 0, retain the output data and valid signal.
+- occupancy represents the current number of stored elements.
+- out_valid, in_ready and the head element out_data are available combinationally from the current FIFO state and relevant handshake inputs.
+- out_data is don't-care when out_valid = 0.
+- Support non-power-of-two depths and DEPTH = 1.
+- Active-low asynchronous reset empties the FIFO.
+4. Example
+Assume DEPTH = 4.
+
+The FIFO contents are shown after each rising edge, with the oldest element on the left.
+Cycle	in_valid	in_data	out_ready	FIFO contents	Occupancy
+C1	1	A	0	A	1
+C2	1	B	0	A, B	2
+C3	1	C	0	A, B, C	3
+C4	1	D	0	A, B, C, D	4
+C5	1	E	0	A, B, C, D	4
+C6	1	E	1	B, C, D, E	4
+C7	0	—	1	C, D, E	3
+C8	1	F	1	D, E, F	3
+C6 is particularly important: even though the FIFO is full before the rising edge, both input and output transfers must succeed.
+5. Assessment targets
+- No missing reset assignments.
+- No operator precedence errors.
+- Correct simultaneous read/write handling.
+- Correct pointer boundary handling.
+- No unintended latches.
+- Maximum two fundamental bugs in the first implementation.
+I selected this problem because it combines your existing FIFO and interconnect knowledge with practical flow-control implementation.
+
+Start independently. Request tb_streaming_fifo when ready
