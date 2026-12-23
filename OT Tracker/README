@@ -1,0 +1,131 @@
+Outstanding Transaction Tracker (OT Tracker)
+
+1. Problem Overview
+
+Design a parameterized SystemVerilog-based transaction monitor capable of tracking multiple outstanding transactions independently, detecting protocol violations and identifying transactions that exceed a configurable timeout period.
+
+2. Design Requirements
+
+Support NUM_IDS independent transaction IDs.
+
+Maintain a maximum of one outstanding transaction per ID.
+
+Track transaction allocation, completion and timeout.
+
+Maintain an independent timeout counter for each active transaction.
+
+Support simultaneous transaction start and completion.
+
+Allow immediate reuse of a transaction ID after completion.
+
+Detect illegal transaction operations.
+
+Support configurable timeout values, including non-power-of-two values.
+
+3. Protocol Error Conditions
+
+Starting a transaction with an already active ID without completing the existing transaction.
+
+Completing a transaction with an inactive ID.
+
+Illegal duplicate starts must not restart the existing timeout counter.
+
+4. Timeout Mechanism
+
+Initialize the corresponding timeout counter upon transaction allocation.
+
+Increment the counter every clock cycle while the transaction remains active.
+
+Generate a timeout error when the configured timeout period expires.
+
+Deallocate the timed-out transaction and make its ID available for reuse.
+
+Give transaction completion priority over timeout detection.
+
+5. Simultaneous Operation Handling
+
+Condition
+
+Expected Behaviour
+
+Start and completion on different IDs
+
+Process independently
+
+Start and completion on the same active ID
+
+Complete old transaction and allocate new transaction
+
+Start and completion on the same inactive ID
+
+Allocate transaction and generate protocol error
+
+Completion at timeout boundary
+
+Complete without timeout error
+
+Duplicate start at timeout boundary
+
+Generate protocol and timeout errors
+
+6. Microarchitecture
+
+Active transaction bitmap.
+
+Parameterized array of timeout counters.
+
+Transaction allocation and deallocation logic.
+
+Timeout detection logic.
+
+Protocol error detection logic.
+
+Registered error outputs.
+
+7. Key RTL Learning Outcomes
+
+Parameterized counter arrays.
+
+Independent per-ID state management.
+
+Simultaneous event handling.
+
+Nonblocking assignment priority.
+
+Valid-signal qualification.
+
+Timeout boundary conditions.
+
+Single-cycle error event generation.
+
+Cycle-accurate resource reallocation.
+
+8. Verification
+
+Directed corner-case testing.
+
+Randomized transaction generation.
+
+Reference-model-based functional verification.
+
+Reset and timeout boundary testing.
+
+Simultaneous allocation and deallocation testing.
+
+Status: All tests passed for the tested configuration. Additional parameter configurations remain to be verified.
+
+9. Industrial Relevance
+
+This design represents a simplified outstanding transaction tracking mechanism applicable to:
+
+SoC interconnects and Network-on-Chip architectures.
+
+AXI transaction management.
+
+DMA controllers.
+
+Hardware resource allocation.
+
+Transaction watchdog mechanisms.
+
+Unlike a complete AXI outstanding transaction tracker, this implementation supports only one outstanding transaction per ID and does not track burst information, response ordering or destination metadata.
